@@ -207,6 +207,11 @@ Tests use `SECRETS_FROM_ENV=1` with `SECRET_<NAME>` env vars instead.
   Keepa count at month end (highest child), `raw_change`, `new_ratings` (NULL on a jump:
   Amazon split/merged listings, thresholds `JUMP_UP` / `JUMP_DOWN`), and the VC count on
   the month's last day when we have it.
+- Cloud database (29 Nov 2026): after the KPI rebuild, `check.js` (9:00am and 1:00pm) runs
+  `../review-dash/.venv/bin/python ../review-dash/loaders/run_all.py amazon_scraper`, which sends
+  `reviews`, `vc_ratings_daily`, `asin_family` and the newest `keepa_month_end` to Supabase and
+  rebuilds its joined tables. Skipped if that folder or its .venv is missing; a failure is a note
+  in the email, never a PROBLEM. Override the folder with `REVIEW_DASH_DIR`.
 - Roles: Vendor Central daily = main ratings source from 19 Nov 2026; Keepa = history
   before that, backup, and a monthly check. Seller Central = written reviews (Keepa's
   written counts break on regroupings).

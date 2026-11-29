@@ -4,13 +4,15 @@
 //   2. If one failed for a reason a retry can fix (page didn't load, internet),
 //      run it again now. At most 2 tries per day after the 6:00am one.
 //      Signed out: no retry (the pull already emailed how to sign in).
-//   3. Rebuild the KPI tables (the pulls do it too; this catches a failed rebuild).
+//   3. Rebuild the KPI tables (the pulls do it too; this catches a failed rebuild),
+//      then send the data to the cloud database (../review-dash, loaders/amazon_scraper.py).
 //   4. Email: the 9:00am check ALWAYS emails (subject starts with "OK" or
 //      "PROBLEM, open now"). The 1:00pm check emails only if something is
 //      still wrong or was fixed since 9:00.
 //
 //   npm run check            (--force: email even at 1:00pm when all is good)
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './lib/db.js';
 import { rebuildKpis } from './lib/kpi.js';
@@ -77,6 +79,21 @@ let kpiNote = 'KPI tables rebuilt.';
 try { const db = openDb(); rebuildKpis(db); db.close(); } catch (e) { kpiNote = `KPI tables NOT rebuilt: ${e.message}`; }
 log(kpiNote);
 
+// Cloud database (the review-dash folder next to this repo): send reviews, Vendor Central
+// ratings, families and Keepa history up, then rebuild its joined tables. Runs at 9:00am and
+// 1:00pm. A failure is a note in the email, never a PROBLEM: the next check sends it all again.
+let cloudNote = null;
+const dashDir = process.env.REVIEW_DASH_DIR ?? path.join(path.dirname(config.root), 'review-dash');
+const dashPython = path.join(dashDir, '.venv', 'bin', 'python');
+if (fs.existsSync(dashPython)) {
+  const r = spawnSync(dashPython, [path.join(dashDir, 'loaders', 'run_all.py'), 'amazon_scraper'],
+    { cwd: dashDir, encoding: 'utf8', timeout: 10 * 60e3 });
+  const lastLine = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').filter(Boolean).at(-1) ?? r.error?.message ?? 'no output';
+  cloudNote = r.status === 0 ? 'Cloud database: Amazon reviews and ratings sent.'
+    : `Cloud database: NOT sent (${lastLine}). The next check sends everything again.`;
+  log(cloudNote);
+}
+
 for (const r of report) log(`${r.job.name}: ${r.state}`);
 const bad = report.filter((r) => !['ok', 'running'].includes(r.state));
 const kpiBad = kpiNote.includes('NOT');
@@ -132,7 +149,7 @@ const para = (lines) => P(lines.join(' '));
 const html = wrap([
   `<p style="font:bold 15px Arial,sans-serif;margin:4px 0 10px;color:${problem ? '#c00' : '#1a7f37'}">${esc(headline)}</p>`,
   H('What happened'),
-  UL([...happened.map((h) => `<b>${esc(h.name)}</b>: ${esc(h.said)}${h.note ? `<br><span style="color:#555">Amazon/the script said: ${esc(h.note)}</span>` : ''}`), esc(kpiNote), ...(keepaNote ? [esc(keepaNote)] : [])]),
+  UL([...happened.map((h) => `<b>${esc(h.name)}</b>: ${esc(h.said)}${h.note ? `<br><span style="color:#555">Amazon/the script said: ${esc(h.note)}</span>` : ''}`), esc(kpiNote), ...(keepaNote ? [esc(keepaNote)] : []), ...(cloudNote ? [esc(cloudNote)] : [])]),
   kpiNewest.length ? htmlTable(['KPI tables', 'Newest complete period'], kpiNewest.map(([kind, d]) => [kind === 'week' ? 'Week' : 'Month', d])) : '',
   H('Latest data available'),
   dataRows ? htmlTable(STATUS_HEAD, dataRows) : P(dataError),
@@ -150,6 +167,7 @@ const text = [
   ...report.map((r) => `  - ${r.job.name}: ${explain[r.state]}${lastNote(r) && r.state !== 'ok' && r.state !== 'fixed' ? `\n    Amazon/the script said: ${lastNote(r)}` : ''}`),
   `  - ${kpiNote}`,
   ...(keepaNote ? [`  - ${keepaNote}`] : []),
+  ...(cloudNote ? [`  - ${cloudNote}`] : []),
   ...kpiLines,
   '',
   'LATEST DATA AVAILABLE',
