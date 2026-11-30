@@ -8,8 +8,9 @@ people run it; this file is what a developer (or Claude) needs to change it.
 Weekly job on one Mac that pulls Amazon reviews from Seller Central
 (Brands > Customer Reviews) for several **views** (store + marketplace, in
 `views.json`) into SQLite (`data/reviews.db`) and one Google Sheet, then emails
-one summary per run. Monday: LIFEPRO OUTLET US/CA/MX. Tuesday: Joyberri LLC and
-Sunello US/CA/MX. Wednesday: LIFEPRO OUTLET UK, Saudi Arabia (SA), Turkey (TR). Other Europe /
+one summary per run. Every view is pulled twice a week (since 2026-11-29).
+Monday and Thursday: LIFEPRO OUTLET US/CA/MX. Tuesday and Friday: Joyberri LLC and
+Sunello US/CA/MX. Wednesday and Thursday: LIFEPRO OUTLET UK, Saudi Arabia (SA), Turkey (TR). Other Europe /
 Middle East views exist but are `enabled: false`. Main use: reviews per month, by product and star,
 for the Lifepro data team. Sellerlabs undercounts (~85/month vs ~350 real).
 
@@ -38,7 +39,7 @@ for the Lifepro data team. Sellerlabs undercounts (~85/month vs ~350 real).
 6. `lib/notify.js` sends the summary: email (through the same web app, which
    uses MailApp), Mac notification, optional Telegram / Healthchecks.
 
-Schedule (`install-schedule.sh`, launchd): Monday and Tuesday 6:00 pull
+Schedule (`install-schedule.sh`, launchd): Monday to Friday 6:00 pull
 (`run-job.js pull`; `scrape.js` picks the views whose `day` is today), Sunday and
 Monday 18:00 check (`remind.js`: power + still signed in; exits quietly if
 tomorrow has no views). The Mac wakes via
